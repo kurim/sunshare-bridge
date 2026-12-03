@@ -53,6 +53,8 @@ export function ControllerCard({ status, onStatus }: { status: ControlStatus; on
   const estimates = [
     status.est_full_h != null ? t("cc.est.full", { h: fmt(status.est_full_h, "h", 1) }) : null,
     status.est_night_h != null ? t("cc.est.night", { h: fmt(status.est_night_h, "h", 1) }) : null,
+    status.forecast_kwh != null && status.min_soc > Number(status.settings.NIGHT_MIN_SOC)
+      ? t("cc.reserve", { kwh: fmt(status.forecast_kwh, "kWh", 1), soc: fmt(status.min_soc, "%") }) : null,
   ].filter(Boolean).join(" · ");
   const diagOpen = status.meter_w == null || !status.mqtt_connected;
 

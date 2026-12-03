@@ -1207,3 +1207,43 @@ def test_low_soc_sends_all_pv_into_the_battery_by_day_until_back_above_the_floor
     assert (phase.key, phase.params, cap) == ("phase.day_recharge", {"soc": 25, "min": 25}, 0)
     latest, noon = _day(soc=26, pv=600)
     assert c._plan_cap(latest, noon)[0].key == "phase.day_cover_load"
+
+
+def _forecast(updated_at, today_rest, tomorrow):
+    from types import SimpleNamespace
+    status = {"today": {"remaining_kwh": today_rest}, "tomorrow": None if tomorrow is None else {"kwh": tomorrow}}
+    return SimpleNamespace(available=True, updated_at=updated_at, status=lambda now: status)
+
+
+@pytest.mark.parametrize("guest", [True, False])
+def test_dark_forecast_raises_the_floor_at_night_and_by_day(guest):
+    """Forecast reserve: rest of today + tomorrow below LOW_PV_KWH -> LOW_PV_MIN_SOC is the floor, also on the
+    main account (the device's socMin only goes up to 20 %, so the bridge enforces it itself)."""
+    import time
+    c = _ctl(FakeClient(guest=guest))
+    c._device_soc_ok = True
+    night = time.mktime((2026, 1, 5, 2, 0, 0, 0, 0, -1))
+    c.forecast = _forecast(night - 3600, 0.0, 1.2)
+    phase, cap = c._plan_cap({"soc": 35.0, "pvPow": 0}, night)
+    assert (phase.key, phase.params, cap) == ("phase.night_min", {"soc": 35, "min": 40}, 0)
+    latest, noon = _day(soc=35, pv=300)
+    c.forecast = _forecast(noon - 3600, 0.4, 0.9)
+    phase, cap = c._plan_cap(latest, noon)
+    assert (phase.key, phase.params, cap) == ("phase.day_recharge", {"soc": 35, "min": 40}, 0)
+
+
+def test_forecast_reserve_needs_a_fresh_forecast_below_the_threshold():
+    import time
+    c = _ctl(FakeClient(guest=True))
+    night = time.mktime((2026, 1, 5, 2, 0, 0, 0, 0, -1))
+    soc = {"soc": 35.0, "pvPow": 0}
+    c.forecast = _forecast(night - 3600, 0.0, 4.0)  # sunny enough
+    assert c._plan_cap(soc, night)[0].key == "phase.night_out"
+    c.forecast = _forecast(night - 13 * 3600, 0.0, 0.5)  # stale
+    assert c._plan_cap(soc, night)[0].key == "phase.night_out"
+    c.forecast = _forecast(night - 3600, 0.5, None)  # tomorrow not fetched yet: today alone counts
+    assert c._plan_cap(soc, night)[0].key == "phase.night_min"
+    c.low_pv_kwh = 0  # off
+    assert c._plan_cap(soc, night)[0].key == "phase.night_out"
+    c.low_pv_kwh, c.low_pv_min_soc = 1.5, 20  # a reserve below NIGHT_MIN_SOC never lowers the floor
+    assert c._min_soc(night) == 25

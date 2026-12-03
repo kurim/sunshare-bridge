@@ -228,7 +228,10 @@ dass der Zähler ~0 W zeigt. Er ist **aus und im Trockenlauf**, bis du ihn im UI
    Akku für ihn zurückbleiben, damit der Standby-Verbrauch des Geräts ihn nicht bis zum nächsten Morgen leerzieht;
    nachts wird bis `NIGHT_MAX_W` abgegeben, solange der SOC über `NIGHT_MIN_SOC` liegt. Fällt der SOC auf oder unter
    `NIGHT_MIN_SOC` (Tiefentladeschutz), gibt der Regler auch tagsüber nichts ab: Die PV lädt dann erst den Akku, bis er
-   wieder darüber liegt. Der Tages-Deckel wird aus dem
+   wieder darüber liegt. **Prognose-Reserve** (braucht die pvnode-Prognose, siehe unten): Sagt sie für den Rest von heute
+   + morgen weniger als `LOW_PV_KWH` (Default 1,5 kWh) voraus, gilt `LOW_PV_MIN_SOC` (Default 40 %) statt
+   `NIGHT_MIN_SOC` als Untergrenze, nachts wie tagsüber – so bleibt bei trüben Tagen Reserve im Akku. `LOW_PV_KWH` = 0
+   schaltet sie ab; ohne aktuelle Prognose (älter als 12 h) gilt `NIGHT_MIN_SOC`. Der Tages-Deckel wird aus dem
    niedrigsten PV-Wert der letzten 20 s berechnet, nicht aus dem aktuellen – so schlägt
    ein kurzer PV-Einbruch zwischen zwei Schreibvorgängen nicht als Akku-Entladung durch. „PV“ ist dabei das Angebot:
    die echte PV-Leistung (`pvPreal`, bei der Cloud PV1 + PV2, sonst `pvPow`) – nicht der gebuchte Wert `pvPow`, der bei
