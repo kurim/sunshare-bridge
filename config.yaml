@@ -1,5 +1,5 @@
 name: Sunshare Bridge
-version: "2026.11.0"
+version: "2026.12.0"
 slug: sunshare_bridge
 description: >-
   Live-Daten, Verlauf und Nulleinspeisung für Sunshare-Mikro-Wechselrichter mit Batterie:
@@ -63,6 +63,8 @@ options:
   NIGHT_END: "06:00"
   NIGHT_MAX_W: 150
   NIGHT_MIN_SOC: 25
+  LOW_PV_KWH: 1.5
+  LOW_PV_MIN_SOC: 40
   OWM_API_KEY: ""
   OWM_LAT: ""
   OWM_LON: ""
@@ -112,6 +114,8 @@ schema:
   NIGHT_END: str
   NIGHT_MAX_W: int
   NIGHT_MIN_SOC: int
+  LOW_PV_KWH: float
+  LOW_PV_MIN_SOC: int
   OWM_API_KEY: password?
   OWM_LAT: str?
   OWM_LON: str?

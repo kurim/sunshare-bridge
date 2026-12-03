@@ -1,6 +1,6 @@
 """PV yield forecast from pvnode (API v2, https://pvnode.com): expected PV power in 15-minute steps
-for today and tomorrow, shown on the dashboard as kWh per day plus a curve. Purely informational -
-it never touches the battery plan or writes anything to the device. Off entirely unless
+for today and tomorrow, shown on the dashboard as kWh per day plus a curve. The battery plan only reads
+it for the forecast reserve (LOW_PV_KWH / LOW_PV_MIN_SOC in grid_control.py); nothing here writes to the device. Off entirely unless
 PVNODE_API_KEY and PVNODE_SITE_ID are both set (the site - roof surfaces, tilt, power - is set up
 at pvnode.com/sites), same convention as the weather forecast ("not configured -> stays idle").
 

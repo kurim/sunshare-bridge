@@ -402,6 +402,7 @@ async def main() -> None:
             float(os.environ.get("PVNODE_POLL_INTERVAL") or DEFAULT_POLL_S),
             monthly_limit=int(os.environ.get("PVNODE_MONTHLY_LIMIT") or DEFAULT_MONTHLY_LIMIT),
         )
+        controller.forecast = pvforecast  # forecast reserve (LOW_PV_KWH / LOW_PV_MIN_SOC)
         ui_runner = web.AppRunner(
             make_ui_app(controller, Auth.from_env(), weather=weather, pvforecast=pvforecast), access_log=None,
         )

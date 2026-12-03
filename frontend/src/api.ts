@@ -107,6 +107,10 @@ export interface ControlStatus {
   control_max_w: number;
   account: "main" | "guest";
   min_soc_source: "device" | "bridge";
+  /** Effective SOC floor: NIGHT_MIN_SOC, or LOW_PV_MIN_SOC while the forecast reserve is on. */
+  min_soc: number;
+  /** PV forecast rest of today + tomorrow (kWh), null without a fresh forecast. */
+  forecast_kwh: number | null;
   device_limits: { soc_min: number | null; soc_max: number | null; country_max_power: number | null } | null;
   device_note: Msg | null;
 }

@@ -3,6 +3,18 @@
 Alle nennenswerten Änderungen an diesem Projekt werden hier festgehalten. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [2026.12.0] - 2026-12-03
+
+### Bridge
+
+- Prognose-Reserve: Sieht die pvnode-Prognose für den Rest von heute + morgen weniger als `LOW_PV_KWH` (Default
+  1,5 kWh), hebt der Batterie-Plan die Untergrenze von `NIGHT_MIN_SOC` auf `LOW_PV_MIN_SOC` (Default 40 %) an –
+  nachts gibt er darunter nichts ab, tagsüber lädt die PV erst bis dorthin. Beide Werte sind in der Steuerung unter
+  den Einstellungen änderbar (und als `.env`-/Add-on-Option), `LOW_PV_KWH` = 0 schaltet sie ab. Ohne pvnode oder mit
+  einer Prognose älter als 12 h bleibt alles wie bisher. Der Regelstatus zeigt, wenn die Reserve greift, das
+  Debug-Log hält das Ein- und Ausschalten fest. Mit dem Haupt-Account setzt die Bridge die Reserve selbst um (der
+  Entladestopp im Gerät geht nur bis 20 %).
+
 ## [2026.11.0] - 2026-11-18
 
 ### Bridge

@@ -44,6 +44,7 @@ EXPORT_GUARD_RELAX_INTERVAL_S = 60  # while the house draws from the grid the ra
 REDUCE_LOCKOUT_S = 20  # after a write, a meter sample this much later may already pull the output down (see _step)
 PV_DROP_LOCKOUT_S = 3  # after a write, the PV-drop check (see _pv_drop) waits about one LAN push before writing again
 PV_FLOOR_WINDOW_S = 20  # look-back of the lowest-PV filter the day cap is sized from (see _pv_floor)
+FORECAST_MAX_AGE_S = 12 * 3600  # older pvnode answer: no forecast reserve (normal polls are 6 h apart)
 LIMIT_RECHECK_S = 300  # how long "inverter delivers less than commanded" is trusted before the setpoint is re-sent
 LIMIT_UNEXPLAINED_S = 120  # ... when nothing in PV/battery explains it (see _limit_plausible): just a device-lag grace
 LIMIT_CHARGING_W = 20  # battery charging harder than this counts as "the device serves the battery first"
@@ -129,6 +130,11 @@ PLAN_SETTINGS: dict[str, tuple[str, str, float, float]] = {
     "NIGHT_END": ("night_end", "time", 0, 1439),
     "NIGHT_MAX_W": ("night_max_w", "int", 0, 2000),
     "NIGHT_MIN_SOC": ("night_min_soc", "float", 0, 100),
+    # Forecast reserve: if the PV forecast (rest of today + tomorrow) is below LOW_PV_KWH, the SOC floor
+    # is raised to LOW_PV_MIN_SOC (night and day), so a run of dark days doesn't leave the battery empty.
+    # 0 kWh = off; without a usable forecast NIGHT_MIN_SOC applies.
+    "LOW_PV_KWH": ("low_pv_kwh", "float", 0, 100),
+    "LOW_PV_MIN_SOC": ("low_pv_min_soc", "float", 0, 100),
     # How long a meter sample stays valid (failsafe trigger and the UI's "still fresh?" cutoff);
     # depends on how often the user's own meter reports, so it isn't a fixed default for everyone.
     "CONTROL_METER_MAX_AGE": ("meter_max_age_s", "float", 5, 3600),
@@ -210,6 +216,10 @@ class GridController:
         self.night_end = _parse_hm(env("NIGHT_END", "06:00"))
         self.night_max_w = int(env("NIGHT_MAX_W", "150"))
         self.night_min_soc = float(env("NIGHT_MIN_SOC", "25"))
+        self.low_pv_kwh = float(env("LOW_PV_KWH", "1.5"))
+        self.low_pv_min_soc = float(env("LOW_PV_MIN_SOC", "40"))
+        self.forecast: Any = None  # PvForecastClient, set by main.py; None/unavailable -> no reserve
+        self._reserve_on: bool | None = None  # last reserve state, for the debug log on change
         self._battery_full = False
         self.phase: Msg | None = None
         self.default_settings = self.settings()
@@ -416,11 +426,35 @@ class GridController:
     def _device_soc_min_target(self) -> int:
         return max(0, min(int(round(self.night_min_soc)), DEVICE_SOC_MIN_MAX))
 
-    def _bridge_min_soc(self) -> float | None:
+    def _forecast_kwh(self, now: float) -> float | None:
+        """Forecast PV still to come: rest of today + tomorrow (tomorrow may be missing shortly after
+        midnight until the next request). None without a fresh forecast for today."""
+        fc = self.forecast
+        if fc is None or not fc.available or fc.updated_at is None or now - fc.updated_at > FORECAST_MAX_AGE_S:
+            return None
+        st = fc.status(now)
+        if not st.get("today"):
+            return None
+        return st["today"]["remaining_kwh"] + ((st.get("tomorrow") or {}).get("kwh") or 0)
+
+    def _min_soc(self, now: float) -> float:
+        """Effective SOC floor: NIGHT_MIN_SOC, raised to LOW_PV_MIN_SOC while the forecast is below LOW_PV_KWH."""
+        kwh = self._forecast_kwh(now) if self.low_pv_kwh > 0 else None
+        on = kwh is not None and kwh < self.low_pv_kwh
+        if on != self._reserve_on:
+            if self._reserve_on is not None or on:
+                DEBUG.add("phase", Msg("dbg.pv_reserve_on", "info", kwh=_n(kwh or 0), limit=_n(self.low_pv_kwh),
+                                       min=_n(max(self.night_min_soc, self.low_pv_min_soc)))
+                          if on else Msg("dbg.pv_reserve_off", "info", min=_n(self.night_min_soc)))
+            self._reserve_on = on
+        return max(self.night_min_soc, self.low_pv_min_soc) if on else self.night_min_soc
+
+    def _bridge_min_soc(self, now: float) -> float | None:
         """SOC at/below which the bridge itself cuts the output at night, or None if the
         device's own `socMin` covers it (main account, value within the device's range)."""
-        if self.guest or not self._device_soc_ok or self.night_min_soc > DEVICE_SOC_MIN_MAX:
-            return self.night_min_soc
+        floor = self._min_soc(now)
+        if self.guest or not self._device_soc_ok or floor > self._device_soc_min_target():
+            return floor
         return None
 
     async def sync_device_limits(self) -> None:
@@ -468,11 +502,13 @@ class GridController:
         latest = STATE.latest or {}
         soc = latest.get("soc")
         est_full_h = est_night_h = None
+        now = time.time()
+        min_soc = self._min_soc(now)
         if soc is not None:
             if soc < self.full_soc and self.charge_reserve_w > 0:
                 est_full_h = round((self.full_soc - soc) / 100 * self.battery_wh / 0.9 / self.charge_reserve_w, 1)
-            if soc > self.night_min_soc and self.night_max_w > 0:
-                est_night_h = round((soc - self.night_min_soc) / 100 * self.battery_wh / self.night_max_w, 1)
+            if soc > min_soc and self.night_max_w > 0:
+                est_night_h = round((soc - min_soc) / 100 * self.battery_wh / self.night_max_w, 1)
         return {
             "plan": self.plan_enabled,
             "cover_load": self.cover_load,
@@ -503,7 +539,9 @@ class GridController:
             "control_max_w": self.max_w,
             "cloud_login": self._client.login_status() if hasattr(self._client, "login_status") else None,
             "account": "guest" if self.guest else "main",
-            "min_soc_source": "bridge" if self._bridge_min_soc() is not None else "device",
+            "min_soc_source": "bridge" if self._bridge_min_soc(now) is not None else "device",
+            "min_soc": min_soc,
+            "forecast_kwh": None if (kwh := self._forecast_kwh(now)) is None else round(kwh, 2),
             "device_limits": self.device_limits,
             "device_note": self.device_note.to_dict() if self.device_note else None,
         }
@@ -755,7 +793,7 @@ class GridController:
         lt = time.localtime(now)
         if not _in_window(lt.tm_hour * 60 + lt.tm_min, self.night_start, self.night_end):
             return None
-        floor = self._bridge_min_soc()
+        floor = self._bridge_min_soc(now)
         if floor is not None and soc <= floor:
             return Msg("phase.night_min", soc=_n(soc), min=_n(floor)), 0
         return Msg("phase.night_out", w=self.night_max_w, soc=_n(soc)), self.night_max_w
@@ -779,11 +817,12 @@ class GridController:
         night = self._night_cap(soc, now)
         if night is not None:
             return night
-        if soc <= self.night_min_soc:
+        min_soc = self._min_soc(now)
+        if soc <= min_soc:
             # Deep-discharge protection also by day: all PV goes into the battery until it is back above
-            # NIGHT_MIN_SOC. Always the bridge's own value - the device's `socMin` (main account) only stops
-            # discharging, it doesn't route the PV into the battery.
-            return Msg("phase.day_recharge", soc=_n(soc), min=_n(self.night_min_soc)), 0
+            # the floor (NIGHT_MIN_SOC or the forecast reserve). Always the bridge's own value - the device's
+            # `socMin` (main account) only stops discharging, it doesn't route the PV into the battery.
+            return Msg("phase.day_recharge", soc=_n(soc), min=_n(min_soc)), 0
         pv = self._pv_floor(pv, now)
         if soc >= self.full_soc:
             self._battery_full = True

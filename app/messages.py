@@ -18,6 +18,8 @@ EN: dict[str, str] = {
     "dbg.meter_missing": "No meter sample for {s} s – failsafe",
     "dbg.adopted": "Device output is {actual} W, not the {was} W set here – adopted",
     "dbg.config": "Settings changed: {what}",
+    "dbg.pv_reserve_on": "Forecast {kwh} kWh < {limit} kWh – battery floor raised to {min} %",
+    "dbg.pv_reserve_off": "Forecast reserve off – battery floor {min} %",
     # controller phase
     "phase.unknown": "SOC/PV unknown",
     "phase.schedule_off": "Schedule off – plain zero feed-in",
