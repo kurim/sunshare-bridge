@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an diesem Projekt werden hier festgehalten. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [2026.12.2] - 2026-12-04
+
+### Doku
+
+- `docs/DEVICE_NOTES.md`: Betriebsmodus `emsStrategyType` zugeordnet (1 = Energiesparmodus, 2 = Boost-Lademodus).
+
 ## [2026.12.1] - 2026-12-04
 
 ### Bridge

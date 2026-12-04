@@ -31,8 +31,9 @@ kompilierten Dart-Snapshot, Pfade und Klassennamen lassen sich per `strings` auf
   Real-Time-Session).
 - Ausgangsleistung setzen: `updateEmsParaById` (Feld `permPower`) – wird vom Nulleinspeisungs-Regler genutzt. Derselbe
   Body trägt den Betriebsmodus `emsStrategyType` und die Zeitfenster `powerSetPojos`; die Bridge liest beide vor jedem
-  Schreiben frisch und schickt sie unverändert zurück. Welche Zahl welchem App-Modus (z. B. „Boost-Lademodus“)
-  entspricht, ist noch nicht ermittelt (`scripts/sunshare_probe.py` zeigt beides).
+  Schreiben frisch und schickt sie unverändert zurück. Am eigenen Gerät per `scripts/sunshare_probe.py`
+  ermittelt: `emsStrategyType` **1 = Energiesparmodus**, **2 = Boost-Lademodus** (lädt den Akku auch aus dem Netz).
+  `powerSetPojos` war in beiden Modi leer.
 - Steuer-Einstellungen lesen: `POST app/sysDeviceInfo/queryMesSettingUpdate` (`mesSettingUpdatePojo.permPower`,
   `emsStrategyType`, `emsModeAdvan.countryMaxPower`; siehe „Batterie-SOC-Grenzen“ unten).
 
