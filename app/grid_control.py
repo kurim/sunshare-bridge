@@ -267,7 +267,6 @@ class GridController:
         self.meter_t: float | None = None
         self._setpoint: int | None = None
         self.setpoint = None  # property: mirrors into STATE for the history (see _sync_state_setpoint)
-        self.strategy_type = 1
         self.last_action: Msg | None = None
         self._last_write_t = 0.0
         self._last_export_guard_t = 0.0
@@ -591,7 +590,6 @@ class GridController:
             if pojo.get("permPower") is not None:
                 self.restore_w = int(pojo["permPower"])
                 self.setpoint = self.restore_w
-                self.strategy_type = int(pojo.get("emsStrategyType") or 1)
             self.last_action = Msg("act.enabled", "ok", w="?" if self.restore_w is None else self.restore_w)
         if enabled is not None:
             self.enabled = enabled
@@ -607,7 +605,7 @@ class GridController:
             self.adaptive_gain = adaptive_gain  # learned_gain is untouched: it survives the toggle
         self._sync_state_setpoint()  # enabled / dry_run may just have changed
         if was_active and not (self.enabled and not self.dry_run) and self.restore_w is not None:
-            ok = await self._client.set_output_power(self.restore_w, self.strategy_type)
+            ok = await self._client.set_output_power(self.restore_w)
             self.last_action = (
                 Msg("act.restored", "ok", w=self.restore_w) if ok else Msg("act.restore_failed", "error", w=self.restore_w)
             )
@@ -942,7 +940,6 @@ class GridController:
                 self.last_action = Msg("act.skip_output_unknown", "warn")
                 return
             self.setpoint = int(pojo["permPower"])
-            self.strategy_type = int(pojo.get("emsStrategyType") or 1)
 
         latest = STATE.latest or {}
         inv = latest.get("invPow")
@@ -1081,7 +1078,7 @@ class GridController:
             self._last_write_t = time.time()
             self._log_write(watts)
             return True
-        ok = await self._client.set_output_power(watts, self.strategy_type)
+        ok = await self._client.set_output_power(watts)
         self._last_write_t = time.time()
         if ok:
             self.setpoint = watts

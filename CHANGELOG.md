@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen an diesem Projekt werden hier festgehalten. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [2026.12.1] - 2026-12-04
+
+### Bridge
+
+- Der Regler ändert den Betriebsmodus des Geräts nicht mehr: Mit jeder Ausgangsleistung schickt die Cloud-Schnittstelle
+  auch den Modus (`emsStrategyType`) und die Zeitfenster (`powerSetPojos`) mit. Bisher sendete die Bridge dabei den
+  beim Einschalten gemerkten Modus (oder 1, wenn keiner bekannt war) und eine leere Zeitfenster-Liste. Ein in der App
+  später umgestellter Modus wurde so beim nächsten Regelschritt wieder überschrieben. Jetzt liest die Bridge beides vor
+  jedem Schreiben frisch aus und schickt es unverändert zurück; ist der Modus nicht lesbar, schreibt sie nichts.
+
 ## [2026.12.0] - 2026-12-03
 
 ### Bridge

@@ -252,20 +252,29 @@ class SunshareCloudClient:
             return None
         return data.get("data") or None
 
-    async def set_output_power(self, watts: int, ems_strategy_type: int = 1) -> bool:
+    async def set_output_power(self, watts: int) -> bool:
         """POST app/sysDeviceInfo/updateEmsParaById — the confirmed wattage-control
         call (API_DOCUMENTATION.md §6). Body must be wrapped in "mesSettingUpdatePojo";
-        the flat shape 500s. `updateById` would only change the DB, not the device."""
-        body = {
-            "mesSettingUpdatePojo": {
-                "emsStrategyType": ems_strategy_type,
-                "permPower": int(watts),
-                "powerSetPojos": [],
-                "deviceId": self.device_id,
-                "isOnlySave": 0,
-            }
-        }
+        the flat shape 500s. `updateById` would only change the DB, not the device.
+        The same body carries the device's operating mode (`emsStrategyType`) and its
+        time slots (`powerSetPojos`, e.g. a charge-from-grid window set in the app), so
+        both are read fresh and sent back unchanged: a cached or default value would
+        switch a mode the user just chose in the app. No write if they can't be read."""
         for attempt in (1, 2):
+            settings = await self.read_ems_settings()
+            current = (settings or {}).get("mesSettingUpdatePojo") or {}
+            if current.get("emsStrategyType") is None:
+                _LOGGER.warning("updateEmsParaById skipped: current emsStrategyType unknown")
+                return False
+            body = {
+                "mesSettingUpdatePojo": {
+                    "emsStrategyType": current["emsStrategyType"],
+                    "permPower": int(watts),
+                    "powerSetPojos": current.get("powerSetPojos") or [],
+                    "deviceId": self.device_id,
+                    "isOnlySave": 0,
+                }
+            }
             try:
                 async with await self._post("app/sysDeviceInfo/updateEmsParaById", body) as resp:
                     data = await resp.json(content_type=None)
