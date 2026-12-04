@@ -41,9 +41,11 @@ class FakeSession:
     def __init__(self, *replies):
         self.replies = list(replies)
         self.calls = []
+        self.bodies = []
 
     def post(self, url, **kwargs):
         self.calls.append(url)
+        self.bodies.append(kwargs.get("json"))
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         if isinstance(reply, Exception):
             raise reply
@@ -144,3 +146,20 @@ def test_control_status_carries_the_login_state(clock):
     assert login["ok"] is False and login["error"]["key"] == "login.failed"
     assert "Account locked" in login["error"]["params"]["msg"]
     assert GridController(None, "broker", 1883, None, None).status()["cloud_login"] is None
+
+
+def test_output_write_keeps_the_mode_and_time_slots_set_in_the_app(clock):
+    slots = [{"startTime": "06:00", "endTime": "13:30", "power": 800}]
+    current = {"code": 200, "data": {"mesSettingUpdatePojo": {"emsStrategyType": 3, "permPower": 100, "powerSetPojos": slots}}}
+    session = FakeSession(OK, current, {"code": 200, "data": True})
+    client = _client(session)
+    assert asyncio.run(client.set_output_power(250)) is True
+    pojo = session.bodies[-1]["mesSettingUpdatePojo"]
+    assert (pojo["emsStrategyType"], pojo["permPower"], pojo["powerSetPojos"]) == (3, 250, slots)
+
+
+def test_no_output_write_while_the_mode_is_unknown(clock):
+    session = FakeSession(OK, {"code": 200, "data": {"mesSettingUpdatePojo": {"permPower": 100}}})
+    client = _client(session)
+    assert asyncio.run(client.set_output_power(250)) is False
+    assert not any(u.endswith("updateEmsParaById") for u in session.calls)

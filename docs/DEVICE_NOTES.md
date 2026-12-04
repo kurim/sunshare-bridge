@@ -29,7 +29,10 @@ kompilierten Dart-Snapshot, Pfade und Klassennamen lassen sich per `strings` auf
   Aufruf (Keepalive, die Bridge nutzt 3 s) ist das Gerät still. Das gilt für **beide** Datenwege unten.
 - Kumulierte PV-Erzeugung (heute/gesamt): `POST app/inveRealDataMinute/selectInveSummary` (unabhängig von der
   Real-Time-Session).
-- Ausgangsleistung setzen: `updateEmsParaById` (Feld `permPower`) – wird vom Nulleinspeisungs-Regler genutzt.
+- Ausgangsleistung setzen: `updateEmsParaById` (Feld `permPower`) – wird vom Nulleinspeisungs-Regler genutzt. Derselbe
+  Body trägt den Betriebsmodus `emsStrategyType` und die Zeitfenster `powerSetPojos`; die Bridge liest beide vor jedem
+  Schreiben frisch und schickt sie unverändert zurück. Welche Zahl welchem App-Modus (z. B. „Boost-Lademodus“)
+  entspricht, ist noch nicht ermittelt (`scripts/sunshare_probe.py` zeigt beides).
 - Steuer-Einstellungen lesen: `POST app/sysDeviceInfo/queryMesSettingUpdate` (`mesSettingUpdatePojo.permPower`,
   `emsStrategyType`, `emsModeAdvan.countryMaxPower`; siehe „Batterie-SOC-Grenzen“ unten).
 
